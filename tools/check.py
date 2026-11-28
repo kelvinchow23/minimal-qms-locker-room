@@ -10,8 +10,8 @@ import re
 import sys
 from datetime import date
 
-from lib import (CUSTOM_FIELDS, FIELDS, PARTS_DIR, PN_RE, ROOT, categories, load_product_parts,
-                 prefix_files, product_parts_path, projects, read_csv)
+from lib import (CUSTOM_FIELDS, FIELDS, PN_RE, PRIVATE_FIRST, ROOT, categories, load_product_parts,
+                 parts_dir, prefix_files, private_available, product_parts_path, projects, read_csv)
 
 LIFECYCLE = ("draft", "released", "obsolete")
 # fastener prefixes whose descriptions follow "Type, size, [style, ]material"
@@ -78,22 +78,28 @@ def check_library(errors):
         if not (len(code) == 3 and code.isalpha() and code.isupper()):
             errors.append(f"code {code!r} must be 3 capital letters")
     seen, all_rows = set(), []
-    for name in prefix_files():
+    libraries = [(False, "parts")] + ([(True, "private parts")] if private_available() else [])
+    files = [(private, label, name) for private, label in libraries for name in prefix_files(private)]
+    for private, label, name in files:
         code = name[:-4]
-        path = os.path.join(PARTS_DIR, name)
+        path = os.path.join(parts_dir(private), name)
         if code not in cats:
-            errors.append(f"parts/{name}: {code} is not a prefix in categories.csv")
+            errors.append(f"{label}/{name}: {code} is not a prefix in categories.csv")
         if header(path) != FIELDS:
-            errors.append(f"parts/{name}: header must be: {','.join(FIELDS)}")
+            errors.append(f"{label}/{name}: header must be: {','.join(FIELDS)}")
         for i, r in enumerate(read_csv(path), start=2):
             all_rows.append(r)
             pn = r.get("pn", "")
-            where = f"parts/{name} line {i} ({pn or 'no pn'})"
+            where = f"{label}/{name} line {i} ({pn or 'no pn'})"
             m = PN_RE.match(pn)
             if not m or m.group("asm"):
                 errors.append(f"{where}: OTS part numbers are CCC-NNNN")
             elif m.group("code") != code:
                 errors.append(f"{where}: belongs in parts/{m.group('code')}.csv")
+            elif private and int(m.group("num")) < PRIVATE_FIRST:
+                errors.append(f"{where}: private part numbers start at {PRIVATE_FIRST}")
+            elif not private and int(m.group("num")) >= PRIVATE_FIRST:
+                errors.append(f"{where}: {PRIVATE_FIRST} and up are reserved for private parts")
             if pn in seen:
                 errors.append(f"{where}: duplicate part number")
             seen.add(pn)
@@ -101,14 +107,11 @@ def check_library(errors):
                 errors.append(f"{where}: description is required")
             if r.get("class") not in ("A", "B", "C"):
                 errors.append(f"{where}: class must be A, B or C")
-            if r.get("lifecycle") not in LIFECYCLE:
-                errors.append(f"{where}: lifecycle must be draft, released or obsolete")
-            if r.get("lifecycle") == "released":
-                for k in ("supplier", "link"):
-                    if not r.get(k):
-                        errors.append(f"{where}: released part needs {k}")
-                if not (r.get("supplier_pn") or r.get("manufacturer_pn")):
-                    errors.append(f"{where}: released part needs supplier_pn or manufacturer_pn")
+            for k in ("supplier", "link"):
+                if not r.get(k):
+                    errors.append(f"{where}: {k} is required")
+            if not (r.get("supplier_pn") or r.get("manufacturer_pn")):
+                errors.append(f"{where}: supplier_pn or manufacturer_pn is required")
             pq = r.get("pack_qty", "")
             if not (pq.isdigit() and int(pq) >= 1):
                 errors.append(f"{where}: pack_qty must be a whole number, 1 or more")
