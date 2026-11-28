@@ -46,7 +46,9 @@
   main { max-width: 2000px; margin: 0 auto; padding: 12px 16px 40px; }
   .meta { color: var(--muted); font-size: 12.5px; margin: 2px 0 10px; display: flex; justify-content: space-between;
           gap: 8px; flex-wrap: wrap; }
-  .wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  /* The table scrolls inside .wrap, which fills the window below the page header, so the
+     page header and the column headings both stay in view. */
+  .wrap { overflow: auto; max-height: calc(100vh - var(--wrap-top, 160px) - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   table { border-collapse: collapse; width: 100%; min-width: 1700px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--panel); position: sticky; top: 0;
@@ -64,6 +66,8 @@
   td.stale { background: var(--warn-soft); color: var(--warn); }
   .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; background: var(--chip); }
   .badge.private { color: var(--accent); margin-left: 4px; }
+  .badge.privprice { color: var(--accent); margin-left: 4px; }
+  .onreq { color: var(--muted); font-style: italic; }
   .badge.obsolete { color: var(--muted); margin-left: 4px; }
   mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
   .filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 2px 0 10px; }
@@ -79,6 +83,7 @@
   kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
   @media (max-width: 700px) {
     h1 { font-size: 16px; } .request { padding: 8px 10px; }
+    .wrap { max-height: none; overflow-x: auto; }
     table { min-width: 0; } thead { display: none; }
     tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
     tr:last-child { border-bottom: 0; }
@@ -243,6 +248,10 @@ function cell(p, k, label, kind) {
     + (p.library === "private" ? `<span class="badge private" title="Private library: do not share">private</span>` : "")
     + (/^obsolete/i.test(p.notes || "") ? `<span class="badge obsolete" title="${esc(p.notes)}">obsolete</span>` : "");
   if (k === "supplier_pn" && p.link) html = `<a href="${esc(p.link)}" target="_blank" rel="noopener">${hl(v || "link")}</a>`;
+  if (k === "unit_price" && !p.unit_price && /price on request/i.test(p.notes || ""))
+    html = `<span class="onreq" title="${esc(p.notes)}">On request</span>`;
+  if (k === "unit_price" && p.price_private === "yes")
+    html += `<span class="badge privprice" title="Private price (${esc(p.price_source || "private library")}): do not share">private</span>`;
   if (k === "price_date" && p.unit_price) {
     const age = ageDays(v);
     if (age !== null && age > STALE_DAYS) { cls += " stale"; title = `${age} days old: check the price`; }
@@ -253,6 +262,12 @@ function cell(p, k, label, kind) {
   else cls += " nowrap";
   return `<td data-label="${label}" class="${cls.trim()}"${title ? ` title="${esc(title)}"` : ""}>${html}</td>`;
 }
+
+function fitTable() {
+  const wrap = document.querySelector(".wrap");
+  wrap.style.setProperty("--wrap-top", `${wrap.getBoundingClientRect().top + window.scrollY}px`);
+}
+window.addEventListener("resize", fitTable);
 
 function renderRows() {
   const rows = visible();
@@ -271,7 +286,7 @@ function renderRows() {
 }
 
 function clearFilters() { for (const k in filt) filt[k].clear(); }
-function render() { renderTabs(); renderFilters(); renderHead(); renderRows(); saveHash(); }
+function render() { renderTabs(); renderFilters(); renderHead(); renderRows(); saveHash(); fitTable(); }
 function saveHash() {
   const h = new URLSearchParams();
   if (tab !== "ALL") h.set("tab", tab);

@@ -55,7 +55,7 @@ import sys
 from collections import defaultdict
 from datetime import date
 
-from lib import is_obsolete, load_parts, load_product_parts, parts_by_pn, read_bom, read_csv
+from lib import is_obsolete, load_parts, price_on_request, load_product_parts, parts_by_pn, read_bom, read_csv
 
 HEADER = ["Item Name", "Prod No", "# of Items", "Price (Before Tax - Original Currency)", "Item Link", "Notes"]
 STALE_DAYS = 90
@@ -230,6 +230,10 @@ def main(argv):
         price = p.get("unit_price", "")
         if price:
             price = f"{float(price) * pack:.4f}".rstrip("0").rstrip(".")  # price per pack
+        if p.get("price_private") == "yes" or p.get("library") == "private":
+            warnings.append(f"{pn}: private price used; do not commit the upload file or order sheet to a public repo")
+        elif price_on_request(p) and not p.get("unit_price"):
+            warnings.append(f"{pn}: price on request; get a quote")
         if is_obsolete(p):
             warnings.append(f"{pn}: marked obsolete in the library ({p.get('notes', '')})")
         if not price:
