@@ -27,7 +27,10 @@ names may differ from the GitHub names (e.g. `minimal-qms` may be cloned as `min
 1. **This library holds OTS parts only.** Custom parts and assemblies (`PPP-NNNN`,
    `PPP-A-NNNN`) are written to the owning product repo with `new_pn.py --repo`.
 2. **Allocate part numbers only with `tools/new_pn.py`.** Never type a new PN by hand,
-   never reuse or renumber a PN, and never delete a row; set `lifecycle: obsolete` instead.
+   never reuse or renumber a PN, and never delete a row; mark it `Obsolete: <reason>` at the
+   start of its notes instead. Organization-only parts, or parts whose price must not be
+   public, go in the private library (`new_pn.py --private`, numbers from 5001); never copy a
+   private part, price or note into this public repo.
    OTS parts go in `parts/CCC.csv`, one file per prefix. A new project needs a line in
    `projects.csv` first; codes are 3 capital letters and must not start with a part
    family (`EC`, `HW`). A new prefix needs a line in `categories.csv` and an

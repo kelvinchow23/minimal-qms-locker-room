@@ -2,6 +2,7 @@
 
 OTS part (written to this library's parts/CCC.csv):
     python tools/new_pn.py CCC "description" [field=value ...]
+    python tools/new_pn.py CCC "description" --private [field=value ...]   # private library, CCC-5001 and up
 
 Custom part or assembly (written to the product repo's 03_build_package/parts.csv):
     python tools/new_pn.py PPP "description" --repo PATH [--assembly] [field=value ...]
@@ -29,8 +30,9 @@ import os
 import sys
 from datetime import date
 
-from lib import (CUSTOM_FIELDS, FIELDS, PN_RE, categories, load_prefix,
-                 load_product_parts, prefix_path, product_parts_path, projects, write_csv)
+from lib import (CUSTOM_FIELDS, FIELDS, PN_RE, PRIVATE_FIRST, PRIVATE_ROOT, categories, load_prefix,
+                 load_product_parts, prefix_path, private_available, product_parts_path, projects,
+                 write_csv)
 
 
 def next_number(rows, code, assembly=False):
@@ -42,13 +44,15 @@ def next_number(rows, code, assembly=False):
 
 
 def main(argv):
-    args, fields, repo, assembly = [], {}, None, False
+    args, fields, repo, assembly, private = [], {}, None, False, False
     it = iter(argv[1:])
     for a in it:
         if a == "--repo":
             repo = next(it)
         elif a == "--assembly":
             assembly = True
+        elif a == "--private":
+            private = True
         elif "=" in a and not a.startswith("--"):
             k, v = a.split("=", 1)
             fields[k] = v
@@ -64,8 +68,15 @@ def main(argv):
         if repo or assembly:
             print("error: OTS parts are single items in this library; --repo/--assembly are for custom parts")
             return 1
-        path, cols, rows = prefix_path(code), FIELDS, load_prefix(code)
-        pn = f"{code}-{next_number(rows, code):04d}"
+        if private and not private_available():
+            print(f"error: no private library at {PRIVATE_ROOT}")
+            return 1
+        path, cols, rows = prefix_path(code, private), FIELDS, load_prefix(code, private)
+        num = max(next_number(rows, code), PRIVATE_FIRST) if private else next_number(rows, code)
+        if not private and num >= PRIVATE_FIRST:
+            print(f"error: public {code} numbers are used up to {PRIVATE_FIRST - 1}")
+            return 1
+        pn = f"{code}-{num:04d}"
         row = {"class": cats[code]["typical_class"], "pack_qty": "1"}
     elif code in projs:
         if not repo:
@@ -88,7 +99,9 @@ def main(argv):
     if unknown:
         print(f"error: unknown fields {sorted(unknown)}; allowed: {', '.join(cols)}")
         return 1
-    row.update(pn=pn, description=description, lifecycle="draft")
+    row.update(pn=pn, description=description)
+    if code in projs:
+        row["lifecycle"] = "draft"
     row.update(fields)
     if row.get("unit_price") and not row.get("price_date"):
         row["price_date"] = date.today().isoformat()

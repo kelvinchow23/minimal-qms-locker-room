@@ -2,6 +2,7 @@
 
 Part numbers (minimalQMS SOP-002):
   OTS part         CCC-NNNN     CCC = prefix code (categories.csv)    kept in parts/CCC.csv
+                                (private OTS parts: CCC-5001 and up, in the private library)
   Custom part      PPP-NNNN     PPP = project code (projects.csv)     kept in the product repo
   Custom assembly  PPP-A-NNNN                                         kept in the product repo
 """
@@ -15,13 +16,22 @@ CATEGORIES = os.path.join(ROOT, "categories.csv")
 PROJECTS = os.path.join(ROOT, "projects.csv")
 PRODUCT_PARTS = os.path.join("03_build_package", "parts.csv")
 
+# Optional private library: organization-only parts, or parts whose price must not be public.
+# Same layout (parts/CCC.csv, same columns). Found beside this repo, or at OTS_LIBRARY_PRIVATE.
+PRIVATE_ROOT = os.environ.get("OTS_LIBRARY_PRIVATE") or os.path.join(
+    os.path.dirname(ROOT), "minimal-qms-ots-library-private")
+PRIVATE_PARTS_DIR = os.path.join(PRIVATE_ROOT, "parts")
+PRIVATE_FIRST = 5001   # private part numbers start here; public numbers stay below it
+
 PN_RE = re.compile(r"^(?P<code>[A-Z]{3})-(?P<asm>A-)?(?P<num>\d{4})$")
 
 # OTS parts in this library (same columns in every parts/CCC.csv)
 FIELDS = [
     "pn", "description", "class", "manufacturer", "manufacturer_pn", "supplier", "supplier_pn",
-    "link", "unit_price", "pack_qty", "currency", "price_date", "lifecycle", "notes",
+    "link", "unit_price", "pack_qty", "currency", "price_date", "notes",
 ]
+# An obsolete OTS part stays in the library (PNs are never deleted or reused); its notes start
+# with "Obsolete", e.g. "Obsolete: discontinued; use HWB-0012".
 # unit_price is per piece; pack_qty is how many pieces one orderable item holds (1 if sold
 # singly). The price of one orderable item is unit_price x pack_qty.
 # Custom parts and assemblies in a product repo; the purchasing columns match FIELDS
@@ -46,24 +56,42 @@ def write_csv(path, rows, fields):
             w.writerow({k: r.get(k, "") for k in fields})
 
 
-def prefix_path(code):
-    return os.path.join(PARTS_DIR, f"{code}.csv")
+def private_available():
+    return os.path.isdir(PRIVATE_PARTS_DIR)
 
 
-def load_prefix(code):
-    path = prefix_path(code)
+def parts_dir(private=False):
+    return PRIVATE_PARTS_DIR if private else PARTS_DIR
+
+
+def prefix_path(code, private=False):
+    return os.path.join(parts_dir(private), f"{code}.csv")
+
+
+def load_prefix(code, private=False):
+    path = prefix_path(code, private)
     return read_csv(path) if os.path.exists(path) else []
 
 
-def prefix_files():
-    return sorted(n for n in os.listdir(PARTS_DIR) if n.endswith(".csv"))
+def prefix_files(private=False):
+    d = parts_dir(private)
+    return sorted(n for n in os.listdir(d) if n.endswith(".csv")) if os.path.isdir(d) else []
 
 
-def load_parts():
-    """All OTS parts, from every parts/CCC.csv."""
+def is_obsolete(row):
+    return row.get("notes", "").strip().lower().startswith("obsolete")
+
+
+def load_parts(include_private=True):
+    """All OTS parts: every public parts/CCC.csv, then the private library's if it is cloned
+    and include_private is true. Each row gets 'library': 'public' or 'private'."""
     rows = []
-    for name in prefix_files():
-        rows.extend(read_csv(os.path.join(PARTS_DIR, name)))
+    sources = [(False, "public")] + ([(True, "private")] if include_private and private_available() else [])
+    for private, label in sources:
+        for name in prefix_files(private):
+            for r in read_csv(os.path.join(parts_dir(private), name)):
+                r["library"] = label
+                rows.append(r)
     return rows
 
 

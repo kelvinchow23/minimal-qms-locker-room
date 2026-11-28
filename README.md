@@ -50,7 +50,12 @@ its KiCad BOM keeps their MPN and LCSC numbers. Use `ECE` only for components bo
 One file per prefix, like one tab per prefix in a workbook. Every file has the same columns:
 
 `pn, description, class, manufacturer, manufacturer_pn, supplier, supplier_pn, link,
-unit_price, pack_qty, currency, price_date, lifecycle, notes`
+unit_price, pack_qty, currency, price_date, notes`
+
+OTS parts have no lifecycle: a part in the library is available to use. A part that should
+no longer be used stays in the library (PNs are never deleted or reused) with notes that start
+with `Obsolete`, e.g. `Obsolete: discontinued; use HWB-0012`. The site marks it, and
+`requisition.py` warns when one is ordered.
 
 **One value per column.** The purchasing columns have the same names and order as the
 product BOM template (`02_design/build_document/bom.csv`), so a library row copies into a
@@ -75,6 +80,22 @@ one value each, plus the worked-out `pack price`.
   "insulating"), one sentence under 120 characters. Never prices, dates, part numbers that
   already have a column, or project decisions (those live in the product repo).
   `check.py` rejects long notes and notes with prices or dates.
+
+## Private parts
+
+Organization-only parts, and parts whose price must not be public, go in a **private OTS
+library**: a separate private repo, `minimal-qms-ots-library-private`, cloned beside this one
+(or anywhere, with its path in `OTS_LIBRARY_PRIVATE`). It has the same layout and columns
+(`parts/CCC.csv`) and uses the prefixes in this repo's `categories.csv`.
+
+- If anything about a part is private, the whole row lives in the private library.
+- Private part numbers start at 5001 (`HWB-5001`); public numbers stay below 5000, so the two
+  never collide. `python tools/new_pn.py CCC "description" --private` allocates one.
+- When the private library is cloned, `requisition.py`, `record_order.py`, `bom_cost.py` and
+  `check.py` read both. Without it, everything works with the public parts.
+- `python tools/serve_local.py` builds the site with both libraries and opens it at
+  `http://127.0.0.1:8765/`, on this computer only. Private parts are marked. The published
+  site (GitHub Pages) never includes them.
 
 ## Product repo parts.csv (custom)
 

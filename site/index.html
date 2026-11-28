@@ -63,8 +63,8 @@
   .num { text-align: right; font-variant-numeric: tabular-nums; }
   td.stale { background: var(--warn-soft); color: var(--warn); }
   .badge { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11.5px; background: var(--chip); }
-  .badge.released { color: var(--ok); }
-  .badge.obsolete { text-decoration: line-through; }
+  .badge.private { color: var(--accent); margin-left: 4px; }
+  .badge.obsolete { color: var(--muted); margin-left: 4px; }
   mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
   .filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 2px 0 10px; }
   .fgroup { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -122,7 +122,7 @@ const COLS = [
   ["pn", "PN"], ["description", "Description"], ["manufacturer", "Manufacturer"],
   ["manufacturer_pn", "Manufacturer PN"], ["supplier", "Supplier"], ["supplier_pn", "Supplier PN"],
   ["unit_price", "Unit price", "num"], ["pack_qty", "Pack qty", "num"], ["pack_price", "Pack price", "num"],
-  ["currency", "Currency"], ["price_date", "Price date"], ["class", "Class"], ["lifecycle", "Status"],
+  ["currency", "Currency"], ["price_date", "Price date"], ["class", "Class"],
   ["notes", "Notes"],
 ];
 // Fastener tabs get filters worked out from the description
@@ -239,9 +239,10 @@ function renderHead() {
 function cell(p, k, label, kind) {
   const v = value(p, k);
   let html = hl(v), cls = kind === "num" ? "num" : "", title = "";
-  if (k === "pn") html = `<span class="pn">${hl(v)}</span>`;
+  if (k === "pn") html = `<span class="pn">${hl(v)}</span>`
+    + (p.library === "private" ? `<span class="badge private" title="Private library: do not share">private</span>` : "")
+    + (/^obsolete/i.test(p.notes || "") ? `<span class="badge obsolete" title="${esc(p.notes)}">obsolete</span>` : "");
   if (k === "supplier_pn" && p.link) html = `<a href="${esc(p.link)}" target="_blank" rel="noopener">${hl(v || "link")}</a>`;
-  if (k === "lifecycle") html = `<span class="badge ${esc(v)}">${esc(v)}</span>`;
   if (k === "price_date" && p.unit_price) {
     const age = ageDays(v);
     if (age !== null && age > STALE_DAYS) { cls += " stale"; title = `${age} days old: check the price`; }
@@ -309,6 +310,10 @@ window.addEventListener("hashchange", () => { readHash(); render(); });
 
 fetch("data.json", { cache: "no-store" }).then((r) => r.json()).then((d) => {
   data = d;
+  if (d.private) {
+    document.querySelector("h1").textContent += " · with private parts";
+    document.title = "OTS library (private) · minimalQMS";
+  }
   readHash();
   $("built").innerHTML = `Updated ${esc(d.built)}${d.commit ? ` · <a href="${REPO}/commit/${esc(d.commit)}">${esc(d.commit)}</a>` : ""} · <a href="${REPO}">source</a>`;
   render();
