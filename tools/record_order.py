@@ -7,16 +7,18 @@ Usage:
 REQUISITION.csv is a file produced by requisition.py (and uploaded to the purchasing
 system). Each row is mapped back to its internal PN through the library's parts/CCC.csv files and
 the product's 03_build_package/parts.csv (supplier_pn, then manufacturer_pn). Rows are appended to PRODUCT_REPO/purchasing/purchases.csv with new P-nnnn line IDs,
-and the requisition file is copied to PRODUCT_REPO/purchasing/requisitions/ORDER_REF.csv.
+and the requisition file is copied to PRODUCT_REPO/purchasing/requisitions/ORDER_REF.csv. In that
+copy, the price of any part whose price is private (a private-library price row, or a private
+part) is replaced by "on request", so a public product repo never holds a non-public price.
 qty in purchases.csv is in pieces: a line of 2 packs of a pack_qty 100 part records 200.
 The order date defaults to today; use the actual order date, never a backdated one.
 --plan (the parts plan requisition.py wrote for the build) records only this product's share:
 lines that were extras for other projects or stock (requisition.py --extra) are skipped, and a
 line ordered partly as an extra records only the build's quantity, with the rest in notes.
 """
+import csv
 import os
 import re
-import shutil
 import sys
 from collections import defaultdict
 from datetime import date
@@ -62,13 +64,15 @@ def main(argv):
     nums = [int(m.group(1)) for r in existing if (m := re.match(r"P-(\d+)", r.get("line_id", "")))]
     nxt = max(nums, default=0) + 1
 
-    new = []
+    new, private_prods = [], set()
     for row in read_csv(req_path):
         prod_no = row["Prod No"].strip()
         p = lookup.get(prod_no)
         if p is None:
             print(f"error: Prod No {prod_no} ({row['Item Name']}) has no {supplier} entry in the library or the product")
             return 1
+        if p.get("price_private") == "yes" or p.get("library") == "private":
+            private_prods.add(prod_no)
         items, pack = int(float(row["# of Items"])), int(p.get("pack_qty") or 1)
         qty, notes = items * pack, [f"{items} pack(s) of {pack}"] if pack > 1 else []
         if plan is not None:
@@ -89,7 +93,16 @@ def main(argv):
     os.makedirs(os.path.join(purch_dir, "requisitions"), exist_ok=True)
     write_csv(purch_path, existing + new, PURCHASE_FIELDS)
     safe_ref = re.sub(r"[^A-Za-z0-9._-]+", "_", order_ref)
-    shutil.copyfile(req_path, os.path.join(purch_dir, "requisitions", f"{safe_ref}.csv"))
+    copy_rows = read_csv(req_path)
+    price_col = next((k for k in (copy_rows[0] if copy_rows else {}) if k.startswith("Price")), None)
+    for r in copy_rows:
+        if price_col and r["Prod No"].strip() in private_prods:
+            r[price_col] = "on request"
+    with open(req_path, encoding="utf-8-sig") as f:
+        header = next(csv.reader(f))
+    write_csv(os.path.join(purch_dir, "requisitions", f"{safe_ref}.csv"), copy_rows, header)
+    if private_prods:
+        print(f"note: {len(private_prods)} private price(s) replaced by 'on request' in the repo copy")
     print(f"recorded {len(new)} lines ({new[0]['line_id']} to {new[-1]['line_id']}) for {order_ref}")
     return 0
 

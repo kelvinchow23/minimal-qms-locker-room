@@ -30,6 +30,10 @@ FIELDS = [
     "pn", "description", "class", "manufacturer", "manufacturer_pn", "supplier", "supplier_pn",
     "link", "unit_price", "pack_qty", "currency", "price_date", "notes",
 ]
+# Prices that must not be public: the public row leaves unit_price and price_date blank and its
+# notes say "Price on request"; the real price is a price row in the private library (same PN,
+# price columns only, notes naming its source, e.g. "Airtable req 4243").
+PRICE_FIELDS = ["unit_price", "pack_qty", "currency", "price_date"]
 # An obsolete OTS part stays in the library (PNs are never deleted or reused); its notes start
 # with "Obsolete", e.g. "Obsolete: discontinued; use HWB-0012".
 # unit_price is per piece; pack_qty is how many pieces one orderable item holds (1 if sold
@@ -82,16 +86,39 @@ def is_obsolete(row):
     return row.get("notes", "").strip().lower().startswith("obsolete")
 
 
+def price_on_request(row):
+    return "price on request" in row.get("notes", "").lower()
+
+
+def is_price_row(row):
+    """A private-library row that only gives the price of a public part (number below 5001)."""
+    m = PN_RE.match(row.get("pn", ""))
+    return bool(m) and int(m.group("num")) < PRIVATE_FIRST
+
+
 def load_parts(include_private=True):
-    """All OTS parts: every public parts/CCC.csv, then the private library's if it is cloned
-    and include_private is true. Each row gets 'library': 'public' or 'private'."""
+    """All OTS parts: every public parts/CCC.csv, then, if the private library is cloned and
+    include_private is true, its private parts (numbers from 5001) and its price rows, which
+    fill in the price of the public part with the same PN. Each row gets 'library' ('public'
+    or 'private'); a public row priced from the private library gets 'price_private': 'yes'."""
     rows = []
-    sources = [(False, "public")] + ([(True, "private")] if include_private and private_available() else [])
-    for private, label in sources:
-        for name in prefix_files(private):
-            for r in read_csv(os.path.join(parts_dir(private), name)):
-                r["library"] = label
-                rows.append(r)
+    for name in prefix_files(False):
+        for r in read_csv(os.path.join(PARTS_DIR, name)):
+            r["library"] = "public"
+            rows.append(r)
+    if include_private and private_available():
+        public = {r["pn"]: r for r in rows}
+        for name in prefix_files(True):
+            for r in read_csv(os.path.join(PRIVATE_PARTS_DIR, name)):
+                if is_price_row(r):
+                    target = public.get(r["pn"])
+                    if target is not None:
+                        target.update({k: r[k] for k in PRICE_FIELDS if r.get(k)})
+                        target["price_private"] = "yes"
+                        target["price_source"] = r.get("notes", "")
+                else:
+                    r["library"] = "private"
+                    rows.append(r)
     return rows
 
 

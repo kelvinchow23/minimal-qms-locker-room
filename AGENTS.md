@@ -28,9 +28,9 @@ names may differ from the GitHub names (e.g. `minimal-qms` may be cloned as `min
    `PPP-A-NNNN`) are written to the owning product repo with `new_pn.py --repo`.
 2. **Allocate part numbers only with `tools/new_pn.py`.** Never type a new PN by hand,
    never reuse or renumber a PN, and never delete a row; mark it `Obsolete: <reason>` at the
-   start of its notes instead. Organization-only parts, or parts whose price must not be
-   public, go in the private library (`new_pn.py --private`, numbers from 5001); never copy a
-   private part, price or note into this public repo.
+   start of its notes instead. Organization-only parts go in the private library (`new_pn.py --private`, numbers
+   from 5001). A part used in a public product stays here even if its price is not public
+   (rule 3). Never copy a private part, price or note into this public repo.
    OTS parts go in `parts/CCC.csv`, one file per prefix. A new project needs a line in
    `projects.csv` first; codes are 3 capital letters and must not start with a part
    family (`EC`, `HW`). A new prefix needs a line in `categories.csv` and an
@@ -39,6 +39,10 @@ names may differ from the GitHub names (e.g. `minimal-qms` may be cloned as `min
    date the price was checked, and `currency`. `unit_price` is per piece; set `pack_qty`
    for parts sold in packs. Exchange rates in `rates.csv` follow the same rule: update
    `rate_date` with `cad_per_unit` (Bank of Canada daily rate).
+   **Never put a price that is not public (a quote, a discount) in a public repo, PR, issue
+   or website.** Leave `unit_price` and `price_date` blank here, start the notes with
+   `Price on request: request a quote from the supplier`, and add a price row with the same
+   PN to the private library, its notes naming the source (e.g. `Airtable req 4243`).
 4. **Prefer the supplier's part number** for `supplier_pn` ("Prod No" on uploads). Use the
    manufacturer PN when the supplier has none.
    **McMaster-Carr hides the manufacturer and MPN: for a McMaster part, leave
@@ -64,6 +68,8 @@ names may differ from the GitHub names (e.g. `minimal-qms` may be cloned as `min
 - "Make the order files for 3 photoreactors": run `requisition.py` on the product BOM and
   report any warnings (missing or old prices).
 - "Cost the photoreactor BOM for 3 units": run `bom_cost.py` and report the CAD total and
-  any warnings (missing or old prices, old rates).
+  any warnings (missing or old prices, old rates). For anything that will be published (a
+  release, a README), refresh the prices first and run with `--public --max-age 30`; quote
+  the summary line ("BOM cost: … CAD per unit, prices as of …").
 - "I placed the Mouser order, it's PO 45012": run `record_order.py` into the product repo,
   on a branch in that repo.

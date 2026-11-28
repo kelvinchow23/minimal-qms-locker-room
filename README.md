@@ -83,19 +83,31 @@ one value each, plus the worked-out `pack price`.
 
 ## Private parts
 
-Organization-only parts, and parts whose price must not be public, go in a **private OTS
-library**: a separate private repo, `minimal-qms-ots-library-private`, cloned beside this one
-(or anywhere, with its path in `OTS_LIBRARY_PRIVATE`). It has the same layout and columns
-(`parts/CCC.csv`) and uses the prefixes in this repo's `categories.csv`.
+Every part a public product uses is in this public library, so anyone can rebuild it and knows
+where to buy each part. Two things are kept in a **private OTS library** instead: a separate
+private repo, `minimal-qms-ots-library-private`, cloned beside this one (or anywhere, with its
+path in `OTS_LIBRARY_PRIVATE`). It has the same layout and columns (`parts/CCC.csv`) and uses
+the prefixes in this repo's `categories.csv`.
 
-- If anything about a part is private, the whole row lives in the private library.
-- Private part numbers start at 5001 (`HWB-5001`); public numbers stay below 5000, so the two
-  never collide. `python tools/new_pn.py CCC "description" --private` allocates one.
+- **Organization-only parts** (never used in a public product): the whole row is private.
+  Their numbers start at 5001 (`HWB-5001`); public numbers stay below 5000, so the two never
+  collide. `python tools/new_pn.py CCC "description" --private` allocates one.
+- **Prices that are not public** (a quote, an institutional discount): the part stays public
+  with `unit_price` and `price_date` blank and notes starting `Price on request: request a
+  quote from the supplier`. The real price is a **price row** in the private library: the
+  same public PN, only `pn`, the price columns (`unit_price`, `pack_qty`, `currency`,
+  `price_date`) and `notes` naming where the price came from (e.g. `Airtable req 4243`), so
+  anyone in the organization can find the quote. The tools use the private price over the
+  public row.
+- **Never put a price that is not public in a public repo**, PR, issue or website.
+  `record_order.py` writes "on request" in place of private prices in the product repo's
+  copy of the order, and `bom_cost.py --public` leaves them out of the total and counts them
+  as "on request".
 - When the private library is cloned, `requisition.py`, `record_order.py`, `bom_cost.py` and
   `check.py` read both. Without it, everything works with the public parts.
 - `python tools/serve_local.py` builds the site with both libraries and opens it at
-  `http://127.0.0.1:8765/`, on this computer only. Private parts are marked. The published
-  site (GitHub Pages) never includes them.
+  `http://127.0.0.1:8765/`, on this computer only. Private parts and private prices are
+  marked. The published site (GitHub Pages) never includes them.
 
 ## Product repo parts.csv (custom)
 

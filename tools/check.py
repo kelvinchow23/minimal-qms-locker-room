@@ -10,8 +10,9 @@ import re
 import sys
 from datetime import date
 
-from lib import (CUSTOM_FIELDS, FIELDS, PN_RE, PRIVATE_FIRST, ROOT, categories, load_product_parts,
-                 parts_dir, prefix_files, private_available, product_parts_path, projects, read_csv)
+from lib import (CUSTOM_FIELDS, FIELDS, PN_RE, PRICE_FIELDS, PRIVATE_FIRST, ROOT, categories,
+                 is_price_row, load_product_parts, parts_dir, price_on_request, prefix_files,
+                 private_available, product_parts_path, projects, read_csv)
 
 LIFECYCLE = ("draft", "released", "obsolete")
 # fastener prefixes whose descriptions follow "Type, size, [style, ]material"
@@ -77,7 +78,7 @@ def check_library(errors):
     for code in list(cats) + list(projs):
         if not (len(code) == 3 and code.isalpha() and code.isupper()):
             errors.append(f"code {code!r} must be 3 capital letters")
-    seen, all_rows = set(), []
+    seen, all_rows, public_pns = set(), [], set()
     libraries = [(False, "parts")] + ([(True, "private parts")] if private_available() else [])
     files = [(private, label, name) for private, label in libraries for name in prefix_files(private)]
     for private, label, name in files:
@@ -88,16 +89,31 @@ def check_library(errors):
         if header(path) != FIELDS:
             errors.append(f"{label}/{name}: header must be: {','.join(FIELDS)}")
         for i, r in enumerate(read_csv(path), start=2):
-            all_rows.append(r)
             pn = r.get("pn", "")
             where = f"{label}/{name} line {i} ({pn or 'no pn'})"
+            if private and is_price_row(r):
+                # price row: the private price of a public part
+                if pn not in public_pns:
+                    errors.append(f"{where}: price row for {pn}, which is not a public part")
+                extra = [k for k in FIELDS if k not in ["pn", "notes"] + PRICE_FIELDS and r.get(k)]
+                if extra:
+                    errors.append(f"{where}: a price row holds only pn, price columns and notes (not {extra})")
+                if not (r.get("unit_price") and r.get("currency") and r.get("price_date")):
+                    errors.append(f"{where}: a price row needs unit_price, currency and price_date")
+                if not r.get("notes"):
+                    errors.append(f"{where}: a price row's notes name the price's source (e.g. Airtable req 4243)")
+                check_price(r, where, errors)
+                continue
+            all_rows.append(r)
+            if not private:
+                public_pns.add(pn)
+            if not private and price_on_request(r) and (r.get("unit_price") or r.get("price_date")):
+                errors.append(f"{where}: 'Price on request' parts leave unit_price and price_date blank")
             m = PN_RE.match(pn)
             if not m or m.group("asm"):
                 errors.append(f"{where}: OTS part numbers are CCC-NNNN")
             elif m.group("code") != code:
                 errors.append(f"{where}: belongs in parts/{m.group('code')}.csv")
-            elif private and int(m.group("num")) < PRIVATE_FIRST:
-                errors.append(f"{where}: private part numbers start at {PRIVATE_FIRST}")
             elif not private and int(m.group("num")) >= PRIVATE_FIRST:
                 errors.append(f"{where}: {PRIVATE_FIRST} and up are reserved for private parts")
             if pn in seen:
