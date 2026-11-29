@@ -1,9 +1,9 @@
-# minimal-qms-ots-library
+# minimal-qms-locker-room
 
 Off-the-shelf (OTS) parts and the naming registers for
-[minimalQMS](https://github.com/kelvinchow23/minimal-qms) product repos.
+[minimalQMS](https://github.com/kelvinchow23/minimal-qms-rulebook) product repos.
 
-**Browse and search:** https://kelvinchow23.github.io/minimal-qms-ots-library/ — one tab per prefix,
+**Browse and search:** https://kelvinchow23.github.io/minimal-qms-locker-room/ — one tab per prefix,
 search across every field, flags prices older than 90 days. One value per column, matching
 the BOM template; fastener tabs add Thread / Type / Length filters. To add or change a part, use
 **Request a part** on the site (a GitHub issue that an agent turns into a reviewed PR).
@@ -85,7 +85,7 @@ one value each, plus the worked-out `pack price`.
 
 Every part a public product uses is in this public library, so anyone can rebuild it and knows
 where to buy each part. Two things are kept in a **private OTS library** instead: a separate
-private repo, `minimal-qms-ots-library-private`, cloned beside this one (or anywhere, with its
+private repo, `minimal-qms-locker-room-private`, cloned beside this one (or anywhere, with its
 path in `OTS_LIBRARY_PRIVATE`). It has the same layout and columns (`parts/CCC.csv`) and uses
 the prefixes in this repo's `categories.csv`.
 

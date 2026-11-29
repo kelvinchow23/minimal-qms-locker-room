@@ -1,4 +1,4 @@
-"""Shared helpers for minimal-qms-ots-library tools. Standard library only.
+"""Shared helpers for minimal-qms-locker-room tools. Standard library only.
 
 Part numbers (minimalQMS SOP-002):
   OTS part         CCC-NNNN     CCC = prefix code (categories.csv)    kept in parts/CCC.csv
@@ -18,8 +18,19 @@ PRODUCT_PARTS = os.path.join("03_build_package", "parts.csv")
 
 # Optional private library: organization-only parts, or parts whose price must not be public.
 # Same layout (parts/CCC.csv, same columns). Found beside this repo, or at OTS_LIBRARY_PRIVATE.
-PRIVATE_ROOT = os.environ.get("OTS_LIBRARY_PRIVATE") or os.path.join(
-    os.path.dirname(ROOT), "minimal-qms-ots-library-private")
+def _private_root():
+    """The private library's folder: OTS_LIBRARY_PRIVATE, or a clone beside this repo under its
+    current name or the name it had before the repos were renamed on 2026-11-29."""
+    if os.environ.get("OTS_LIBRARY_PRIVATE"):
+        return os.environ["OTS_LIBRARY_PRIVATE"]
+    beside = os.path.dirname(ROOT)
+    for name in ("minimal-qms-locker-room-private", "minimal-qms-ots-library-private"):
+        if os.path.isdir(os.path.join(beside, name)):
+            return os.path.join(beside, name)
+    return os.path.join(beside, "minimal-qms-locker-room-private")
+
+
+PRIVATE_ROOT = _private_root()
 PRIVATE_PARTS_DIR = os.path.join(PRIVATE_ROOT, "parts")
 PRIVATE_FIRST = 5001   # private part numbers start here; public numbers stay below it
 
