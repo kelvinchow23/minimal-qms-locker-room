@@ -1,7 +1,7 @@
 # minimal-qms-ots-library
 
 Off-the-shelf (OTS) parts and the naming registers for
-[minimalQMS](https://github.com/kelvinchow23/minimal-qms) product repos.
+[minimalQMS](https://github.com/kelvinchow23/minimal-qms-rulebook) product repos.
 
 **Browse and search:** https://kelvinchow23.github.io/minimal-qms-ots-library/ — one tab per prefix,
 search across every field, flags prices older than 90 days. One value per column, matching
