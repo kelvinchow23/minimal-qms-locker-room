@@ -10,9 +10,10 @@ import re
 import sys
 from datetime import date
 
-from lib import (CUSTOM_FIELDS, FIELDS, PN_RE, PRICE_FIELDS, PRIVATE_FIRST, ROOT, categories,
-                 is_price_row, load_product_parts, parts_dir, price_on_request, prefix_files,
-                 private_available, product_parts_path, projects, read_csv)
+from lib import (CUSTOM_FIELDS, FIELDS, MODEL_FIELDS, MODELS, PN_RE, PRICE_FIELDS, PRIVATE_FIRST,
+                 PRIVATE_MODELS, ROOT, categories, is_price_row, load_product_parts, parts_dir,
+                 price_on_request, prefix_files, private_available, product_parts_path, projects,
+                 read_csv)
 
 LIFECYCLE = ("draft", "released", "obsolete")
 # fastener prefixes whose descriptions follow "Type, size, [style, ]material"
@@ -45,6 +46,46 @@ def check_price(r, where, errors):
                 errors.append(f"{where}: price_date is in the future")
         except ValueError:
             errors.append(f"{where}: price_date must be YYYY-MM-DD")
+
+
+def check_model(r, where, errors):
+    """model says what kind of 3D model the part has; model_source is the page it came from."""
+    model, source = r.get("model", ""), r.get("model_source", "")
+    if model and model not in MODELS:
+        errors.append(f"{where}: model must be blank or one of: {', '.join(MODELS)}")
+    if model in ("supplier", "drawing") and not source:
+        errors.append(f"{where}: model '{model}' needs model_source (the page the model or drawing came from)")
+    if source and model in ("", "ghost"):
+        errors.append(f"{where}: model_source is only for a part with a model (not blank, not ghost)")
+    if source and not source.startswith(("https://", "http://")):
+        errors.append(f"{where}: model_source must be a web address")
+
+
+def check_models(parts, errors):
+    """The private library's models.csv: where each part's model lives in the organization's CAD."""
+    if not (private_available() and os.path.exists(PRIVATE_MODELS)):
+        return
+    if header(PRIVATE_MODELS) != MODEL_FIELDS:
+        errors.append(f"private models.csv: header must be: {','.join(MODEL_FIELDS)}")
+    seen = set()
+    for i, m in enumerate(read_csv(PRIVATE_MODELS), start=2):
+        pn = m.get("pn", "")
+        where = f"private models.csv line {i} ({pn or 'no pn'})"
+        if pn not in parts:
+            errors.append(f"{where}: not a part in the library")
+            continue
+        if pn in seen:
+            errors.append(f"{where}: duplicate part number (one design per PN)")
+        seen.add(pn)
+        if not m.get("fusion_design", "").startswith(pn + " "):
+            errors.append(f"{where}: fusion_design is the design's name, which starts with its PN")
+        if not m.get("fusion_link", "").startswith("https://"):
+            errors.append(f"{where}: fusion_link must be the design's web address in the hub")
+        if not parts[pn].get("model"):
+            errors.append(f"{where}: the part has a design in CAD but its model column is blank")
+        ghost_name = m.get("fusion_design", "").endswith("(ghost)")
+        if parts[pn].get("model") and ghost_name != (parts[pn].get("model") == "ghost"):
+            errors.append(f"{where}: a ghost design is named '... (ghost)' and its part has model 'ghost'")
 
 
 def check_text(r, code, where, errors):
@@ -136,6 +177,8 @@ def check_library(errors):
                 errors.append(f"{where}: McMaster-Carr parts leave manufacturer and manufacturer_pn blank")
             check_text(r, code, where, errors)
             check_price(r, where, errors)
+            check_model(r, where, errors)
+    check_models({r["pn"]: r for r in all_rows}, errors)
     check_rates({r.get("currency") for r in all_rows if r.get("unit_price")}, errors)
     return len(seen)
 

@@ -49,7 +49,7 @@
   /* The table scrolls inside .wrap, which fills the window below the page header, so the
      page header and the column headings both stay in view. */
   .wrap { overflow: auto; max-height: calc(100vh - var(--wrap-top, 160px) - 16px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  table { border-collapse: collapse; width: 100%; min-width: 1700px; }
+  table { border-collapse: collapse; width: 100%; min-width: 1880px; }
   th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
   th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--panel); position: sticky; top: 0;
        cursor: pointer; user-select: none; white-space: nowrap; }
@@ -69,6 +69,8 @@
   .badge.privprice { color: var(--accent); margin-left: 4px; }
   .onreq { color: var(--muted); font-style: italic; }
   .badge.obsolete { color: var(--muted); margin-left: 4px; }
+  .badge.fusion { color: var(--accent); margin-left: 6px; text-decoration: none; }
+  .nomodel { color: var(--muted); }
   mark { background: var(--accent-soft); color: inherit; border-radius: 2px; }
   .filters { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 2px 0 10px; }
   .fgroup { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
@@ -128,13 +130,23 @@ const COLS = [
   ["manufacturer_pn", "Manufacturer PN"], ["supplier", "Supplier"], ["supplier_pn", "Supplier PN"],
   ["unit_price", "Unit price", "num"], ["pack_qty", "Pack qty", "num"], ["pack_price", "Pack price", "num"],
   ["currency", "Currency"], ["price_date", "Price date"], ["class", "Class"],
-  ["notes", "Notes"],
+  ["model", "3D model"], ["notes", "Notes"],
 ];
+// model column (parts/CCC.csv): what kind of 3D model the part has; model_source is the page it came from.
+const MODELS = {
+  supplier: ["Supplier model", "The supplier's or manufacturer's own model"],
+  drawing: ["Built from drawing", "Built from the manufacturer's drawing, datasheet or board file"],
+  community: ["Community model", "Someone else's model, e.g. from GrabCAD"],
+  ghost: ["Ghost", "Not modelled on purpose: an empty design, so the CAD BOM is complete"],
+};
+// Shown on every tab: has the part a 3D model?
+const MODEL_FILTER = [["model", "Has model"], ["ghost", "Ghost"], ["none", "No model"]];
+const modelState = (p) => (p.model === "ghost" ? "ghost" : p.model ? "model" : "none");
 // Fastener tabs get filters worked out from the description
 // ("Screw, M3 x 6 mm, button head hex drive, 18-8 stainless"); the table itself stays the same.
 const FILTERS = [["thread", "Thread"], ["kind", "Type"], ["length", "Length"]];
 let data = { prefixes: [], parts: [] }, tab = "ALL", sortKey = "pn", sortDir = 1;
-let filt = { thread: new Set(), kind: new Set(), length: new Set() };
+let filt = { thread: new Set(), kind: new Set(), length: new Set(), model: new Set() };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -186,7 +198,8 @@ function filterView() {
 }
 function passesFilters(p) {
   const s = spec(p);
-  return FILTERS.every(([k]) => !filt[k].size || (s && filt[k].has(s[k])));
+  return (!filt.model.size || filt.model.has(modelState(p)))
+    && FILTERS.every(([k]) => !filt[k].size || (s && filt[k].has(s[k])));
 }
 
 const NUM = new Set(COLS.filter((c) => c[2] === "num").map((c) => c[0]));
@@ -220,20 +233,20 @@ function renderTabs() {
 
 function renderFilters() {
   const box = $("filters");
-  if (!filterView()) { box.hidden = true; box.innerHTML = ""; return; }
-  const ps = data.parts.filter(inTab).filter(matches).map(spec).filter(Boolean);
+  const ps = filterView() ? data.parts.filter(inTab).filter(matches).map(spec).filter(Boolean) : [];
   const order = { thread: (a, b) => parseFloat(a.slice(1)) - parseFloat(b.slice(1)),
                   length: (a, b) => parseFloat(a) - parseFloat(b), kind: (a, b) => a.localeCompare(b) };
-  let html = "";
-  for (const [k, label] of FILTERS) {
+  let html = `<div class="fgroup"><span class="flabel">3D model</span>` + MODEL_FILTER.map(([v, label]) =>
+    `<button class="chip ${filt.model.has(v) ? "on" : ""}" data-filter="model" data-value="${v}">${label}</button>`).join("") + `</div>`;
+  for (const [k, label] of filterView() ? FILTERS : []) {
     const vals = [...new Set([...ps.map((s) => s[k]).filter(Boolean), ...filt[k]])].sort(order[k]);
     if (vals.length < 2 && !filt[k].size) continue;
     html += `<div class="fgroup"><span class="flabel">${label}</span>` + vals.map((v) =>
       `<button class="chip ${filt[k].has(v) ? "on" : ""}" data-filter="${k}" data-value="${esc(v)}">${esc(v)}${k === "length" ? " mm" : ""}</button>`).join("") + `</div>`;
   }
-  if (FILTERS.some(([k]) => filt[k].size)) html += `<button class="chip clear" data-filter="clear">Clear filters</button>`;
+  if (Object.values(filt).some((set) => set.size)) html += `<button class="chip clear" data-filter="clear">Clear filters</button>`;
   box.innerHTML = html;
-  box.hidden = !html;
+  box.hidden = data.parts.length === 0;
 }
 
 function renderHead() {
@@ -255,6 +268,13 @@ function cell(p, k, label, kind) {
   if (k === "price_date" && p.unit_price) {
     const age = ageDays(v);
     if (age !== null && age > STALE_DAYS) { cls += " stale"; title = `${age} days old: check the price`; }
+  }
+  if (k === "model") {
+    const m = MODELS[p.model];
+    html = !m ? `<span class="nomodel">No model</span>`
+      : p.model_source ? `<a href="${esc(p.model_source)}" target="_blank" rel="noopener" title="${esc(m[1])}: where it came from">${m[0]}</a>`
+      : `<span title="${esc(m[1])}">${m[0]}</span>`;
+    if (p.fusion_link) html += `<a class="badge fusion" href="${esc(p.fusion_link)}" target="_blank" rel="noopener" title="${esc(p.fusion_design || "Open the design")} (private: do not share)">In Fusion</a>`;
   }
   if (["pn", "manufacturer_pn", "supplier_pn"].includes(k)) cls += " mono";
   if (k === "description") cls += " desc";
@@ -279,13 +299,14 @@ function renderRows() {
   if (!rows.length) {
     empty.innerHTML = data.parts.length === 0
       ? `The library has no parts yet. Use <b>Request a part</b> to add the first one.`
-      : FILTERS.some(([k]) => filt[k].size)
+      : Object.values(filt).some((set) => set.size)
         ? `No parts match these filters — <a href="#" data-filter="clear">clear filters</a>.`
         : `No parts match “${esc($("q").value)}”${tab !== "ALL" ? ` in ${esc(tab)} — <a href="#" data-tab="ALL">search all prefixes</a>` : ""}.`;
   }
 }
 
-function clearFilters() { for (const k in filt) filt[k].clear(); }
+// The fastener filters belong to one tab; the 3D model filter stays on while changing tabs.
+function clearFilters(all = true) { for (const k in filt) if (all || k !== "model") filt[k].clear(); }
 function render() { renderTabs(); renderFilters(); renderHead(); renderRows(); saveHash(); fitTable(); }
 function saveHash() {
   const h = new URLSearchParams();
@@ -296,7 +317,7 @@ function saveHash() {
 
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-tab]");
-  if (t) { e.preventDefault(); if (tab !== t.dataset.tab) clearFilters(); tab = t.dataset.tab; render(); return; }
+  if (t) { e.preventDefault(); if (tab !== t.dataset.tab) clearFilters(false); tab = t.dataset.tab; render(); return; }
   const f = e.target.closest("[data-filter]");
   if (f) {
     e.preventDefault();
@@ -317,7 +338,7 @@ $("request").href = `${REPO}/issues/new?template=part-request.md`;
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   const next = h.get("tab") || "ALL";
-  if (next !== tab) clearFilters();
+  if (next !== tab) clearFilters(false);
   tab = next;
   $("q").value = h.get("q") || "";
 }

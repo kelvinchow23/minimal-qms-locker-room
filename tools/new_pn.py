@@ -22,6 +22,8 @@ Examples:
 
 unit_price is the price of one piece. For a part sold in packs, set pack_qty (pieces per
 pack, default 1). McMaster-Carr parts leave manufacturer and manufacturer_pn blank.
+model (supplier, drawing, community or ghost) and model_source are set once the part has a
+3D model in CAD; leave them out until then.
 
 New rows start as lifecycle=draft (custom parts also rev=A). price_date defaults to today
 when a price is given.
