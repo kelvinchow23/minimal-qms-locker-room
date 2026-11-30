@@ -61,6 +61,20 @@ def check_model(r, where, errors):
         errors.append(f"{where}: model_source must be a web address")
 
 
+def check_alternates(r, where, errors):
+    """alternates: approved drop-in MPNs, "<manufacturer> <MPN>" separated by "; " (SOP-002 section 4)."""
+    alts = r.get("alternates", "")
+    if not alts:
+        return
+    own = f"{r.get('manufacturer', '')} {r.get('manufacturer_pn', '')}".strip()
+    for a in alts.split(";"):
+        a = a.strip()
+        if len(a.split()) < 2:
+            errors.append(f"{where}: alternate '{a}' must be '<manufacturer> <MPN>', separated by '; '")
+        elif a == own:
+            errors.append(f"{where}: alternate '{a}' is the part's own MPN")
+
+
 def check_models(parts, errors):
     """The private library's models.csv: where each part's model lives in the organization's CAD."""
     if not (private_available() and os.path.exists(PRIVATE_MODELS)):
@@ -178,6 +192,7 @@ def check_library(errors):
             check_text(r, code, where, errors)
             check_price(r, where, errors)
             check_model(r, where, errors)
+            check_alternates(r, where, errors)
     check_models({r["pn"]: r for r in all_rows}, errors)
     check_rates({r.get("currency") for r in all_rows if r.get("unit_price")}, errors)
     return len(seen)

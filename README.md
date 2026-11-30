@@ -50,7 +50,7 @@ its KiCad BOM keeps their MPN and LCSC numbers. Use `ECE` only for components bo
 One file per prefix, like one tab per prefix in a workbook. Every file has the same columns:
 
 `pn, description, class, manufacturer, manufacturer_pn, supplier, supplier_pn, link,
-unit_price, pack_qty, currency, price_date, model, model_source, notes`
+unit_price, pack_qty, currency, price_date, model, model_source, alternates, notes`
 
 OTS parts have no lifecycle: a part in the library is available to use. A part that should
 no longer be used stays in the library (PNs are never deleted or reused) with notes that start
@@ -90,6 +90,9 @@ one value each, plus the worked-out `pack price`; `model` and `model_source` sho
   itself is not kept here: suppliers' terms for passing their models on differ. A released
   product carries its off-the-shelf parts as solids inside its assembly STEP.
   The site has a `3D model` filter (has a model, ghost, no model).
+- `alternates`: approved drop-in MPNs for the part, `<manufacturer> <MPN>` separated by `; `
+  (blank = none). A BOM line with `match: mpn` may be bought as its MPN or any of these. Adding
+  one is a design change: the approver decides it is a drop-in (minimalQMS SOP-002 section 4).
 - `notes`: only what a buyer needs that has no column (an alternate source, a certification,
   "insulating"), one sentence under 120 characters. Never prices, dates, part numbers that
   already have a column, or project decisions (those live in the product repo).
