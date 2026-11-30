@@ -51,12 +51,19 @@ names may differ from the GitHub names (e.g. `minimal-qms-rulebook` may be clone
 5. **One value per column.** `description` is one line in the README's pattern (fasteners:
    `Type, size, [style, ]material`). `notes` hold only what a buyer needs that has no
    column, under 120 characters: no prices, dates, PNs that have a column, CAD-model
-   sources or project decisions (those go in the product repo or the Fusion design).
-6. **Run `python tools/check.py` before finishing** (add `--repo` when custom parts changed) and report its result.
-7. Commit format: `[PN] summary`, e.g. `[ECE-0001] add 365 nm LED`, or `[LIB] summary` for
+   sources (they have the `model_source` column) or project decisions (those go in the
+   product repo or the Fusion design).
+6. **One model per part.** Before modelling or importing an off-the-shelf part, look at its
+   `model` column, and at `models.csv` in the private library for where the design is in
+   the organization's CAD; use that design. When a design is added to the CAD, set `model`
+   and `model_source` here and add its row to the private `models.csv` (the playbook's
+   `fusion-cad` skill has a script that lists the designs). Never put a CAD hub address or
+   a supplier's model file in this public repo.
+7. **Run `python tools/check.py` before finishing** (add `--repo` when custom parts changed) and report its result.
+8. Commit format: `[PN] summary`, e.g. `[ECE-0001] add 365 nm LED`, or `[LIB] summary` for
    tools and repo-wide changes.
 
-8. **Canadian English spelling** in prose (organization, colour, centre, licence as the
+9. **Canadian English spelling** in prose (organization, colour, centre, licence as the
    noun). Proper names and code identifiers stay as they are.
 
 ## Typical requests

@@ -50,7 +50,7 @@ its KiCad BOM keeps their MPN and LCSC numbers. Use `ECE` only for components bo
 One file per prefix, like one tab per prefix in a workbook. Every file has the same columns:
 
 `pn, description, class, manufacturer, manufacturer_pn, supplier, supplier_pn, link,
-unit_price, pack_qty, currency, price_date, notes`
+unit_price, pack_qty, currency, price_date, model, model_source, notes`
 
 OTS parts have no lifecycle: a part in the library is available to use. A part that should
 no longer be used stays in the library (PNs are never deleted or reused) with notes that start
@@ -60,7 +60,8 @@ with `Obsolete`, e.g. `Obsolete: discontinued; use HWB-0012`. The site marks it,
 **One value per column.** The purchasing columns have the same names and order as the
 product BOM template (`02_design/build_document/bom.csv`), so a library row copies into a
 BOM column for column (`pn` goes into `internal_pn`). The site shows exactly these columns,
-one value each, plus the worked-out `pack price`.
+one value each, plus the worked-out `pack price`; `model` and `model_source` show as one
+`3D model` column that links to the source.
 
 - `description`: one line, the text you want on the BOM. Start with what the part is, then
   its key specs, comma-separated; the brand goes in `manufacturer`, not here.
@@ -76,6 +77,19 @@ one value each, plus the worked-out `pack price`.
   `pack_qty=100`. The pack price is not stored: it is always `unit_price × pack_qty`.
 - `supplier_pn` is the supplier's own number. **McMaster-Carr parts leave `manufacturer` and
   `manufacturer_pn` blank**: McMaster hides them, and `check.py` enforces this.
+- `model`: the part's 3D model in CAD, so a part is modelled once and reused in every
+  product. Blank means no model yet.
+  - `supplier`: the supplier's or manufacturer's own model (a McMaster-Carr STEP, Adafruit's
+    CAD files).
+  - `drawing`: built from the manufacturer's drawing, datasheet or board file.
+  - `community`: someone else's model (e.g. GrabCAD).
+  - `ghost`: not modelled on purpose (a cable, an SD card). It is an empty design in CAD, so
+    the BOM read from the CAD is complete.
+- `model_source`: the web page the model or the drawing came from (for a McMaster-Carr STEP,
+  the product page). Needed for `supplier` and `drawing`; blank for `ghost`. The model file
+  itself is not kept here: suppliers' terms for passing their models on differ. A released
+  product carries its off-the-shelf parts as solids inside its assembly STEP.
+  The site has a `3D model` filter (has a model, ghost, no model).
 - `notes`: only what a buyer needs that has no column (an alternate source, a certification,
   "insulating"), one sentence under 120 characters. Never prices, dates, part numbers that
   already have a column, or project decisions (those live in the product repo).
@@ -103,6 +117,12 @@ the prefixes in this repo's `categories.csv`.
   `record_order.py` writes "on request" in place of private prices in the product repo's
   copy of the order, and `bom_cost.py --public` leaves them out of the total and counts them
   as "on request".
+- **Where each model lives in the organization's CAD** is `models.csv` in the private
+  library: `pn, fusion_design, fusion_link, notes`, one row per part (the Fusion design's
+  name, which starts with the PN, and its web address in the hub). The local site then shows
+  an `In Fusion` link beside the model. A hub address names the organization and opens only
+  for its members, so it never goes in this public repo. `check.py` checks the file against
+  the `model` column.
 - When the private library is cloned, `requisition.py`, `record_order.py`, `bom_cost.py` and
   `check.py` read both. Without it, everything works with the public parts.
 - `python tools/serve_local.py` builds the site with both libraries and opens it at

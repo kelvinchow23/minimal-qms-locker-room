@@ -32,6 +32,7 @@ def _private_root():
 
 PRIVATE_ROOT = _private_root()
 PRIVATE_PARTS_DIR = os.path.join(PRIVATE_ROOT, "parts")
+PRIVATE_MODELS = os.path.join(PRIVATE_ROOT, "models.csv")
 PRIVATE_FIRST = 5001   # private part numbers start here; public numbers stay below it
 
 PN_RE = re.compile(r"^(?P<code>[A-Z]{3})-(?P<asm>A-)?(?P<num>\d{4})$")
@@ -39,8 +40,18 @@ PN_RE = re.compile(r"^(?P<code>[A-Z]{3})-(?P<asm>A-)?(?P<num>\d{4})$")
 # OTS parts in this library (same columns in every parts/CCC.csv)
 FIELDS = [
     "pn", "description", "class", "manufacturer", "manufacturer_pn", "supplier", "supplier_pn",
-    "link", "unit_price", "pack_qty", "currency", "price_date", "notes",
+    "link", "unit_price", "pack_qty", "currency", "price_date", "model", "model_source", "notes",
 ]
+# model: the part's 3D model in CAD. Blank = no model yet.
+#   supplier   the supplier's or manufacturer's own model (e.g. a McMaster-Carr STEP)
+#   drawing    built from the manufacturer's drawing, datasheet or board file
+#   community  someone else's model (e.g. GrabCAD)
+#   ghost      not modelled on purpose (a cable, an SD card): an empty design, so the CAD BOM is complete
+# model_source: the web page the model or the drawing came from.
+MODELS = ("supplier", "drawing", "community", "ghost")
+# Where each model lives in the organization's own CAD is private: models.csv in the private
+# library, one row per PN (the Fusion design's name and its link in the hub).
+MODEL_FIELDS = ["pn", "fusion_design", "fusion_link", "notes"]
 # Prices that must not be public: the public row leaves unit_price and price_date blank and its
 # notes say "Price on request"; the real price is a price row in the private library (same PN,
 # price columns only, notes naming its source, e.g. "Airtable req 4243").
@@ -107,11 +118,19 @@ def is_price_row(row):
     return bool(m) and int(m.group("num")) < PRIVATE_FIRST
 
 
+def load_models():
+    """Rows of the private library's models.csv (where each model lives in the organization's
+    CAD), or [] when there is no private library or no file yet."""
+    return read_csv(PRIVATE_MODELS) if os.path.exists(PRIVATE_MODELS) else []
+
+
 def load_parts(include_private=True):
     """All OTS parts: every public parts/CCC.csv, then, if the private library is cloned and
     include_private is true, its private parts (numbers from 5001) and its price rows, which
     fill in the price of the public part with the same PN. Each row gets 'library' ('public'
-    or 'private'); a public row priced from the private library gets 'price_private': 'yes'."""
+    or 'private'); a public row priced from the private library gets 'price_private': 'yes'.
+    With the private library, a part whose model is in the organization's CAD also gets
+    'fusion_design' and 'fusion_link' (models.csv)."""
     rows = []
     for name in prefix_files(False):
         for r in read_csv(os.path.join(PARTS_DIR, name)):
@@ -130,6 +149,12 @@ def load_parts(include_private=True):
                 else:
                     r["library"] = "private"
                     rows.append(r)
+        by_pn = {r["pn"]: r for r in rows}
+        for m in load_models():
+            target = by_pn.get(m.get("pn", ""))
+            if target is not None:
+                target["fusion_design"] = m.get("fusion_design", "")
+                target["fusion_link"] = m.get("fusion_link", "")
     return rows
 
 
