@@ -24,8 +24,8 @@ stock or made in house), is always printed for the human to review; --plan PLAN.
 writes it, e.g. to the product repo's builds/B00n/parts_plan.csv.
 --sheet SHEET.md writes the order sheet: the document a person reviews before any req is sent.
 It lists how many purchase reqs are needed (one per supplier), each req's lines, quantities,
-prices and totals (also in CAD, from rates.csv), the parts taken from stock (marked where they
-must be the exact part) and the parts made in house, and a short checklist. Each req section
+prices and totals (also in CAD, from rates.csv), the parts taken from stock (with what each
+must match: the MPN or its alternates, or to spec with its check) and the parts made in house, and a short checklist. Each req section
 names its upload file, which is what the organization's purchase-req tool reads.
 --build B00n names the build in the sheet's title.
 EXTRA.csv (optional) adds lines that are not for this build, to the same supplier reqs: other
@@ -161,13 +161,14 @@ def write_sheet(path, top, units, build, bom_path, by_supplier, files, plan, bom
         if len(per) > 1:
             out += ["", "Split by purpose: " + "; ".join(f"{k} {cur} {money(v)}" for k, v in per.items())]
     out += ["", "## From stock (count before the build)", "",
-            "| PN | Part | Needed | On hand | Still to order | Must be exactly this part |",
+            "| PN | Part | Needed | On hand | Still to order | What must match |",
             "|---|---|---|---|---|---|"]
     for r in stock:
-        exact = (bom_line.get(r["pn"], {}).get("exact_part", "") or "").lower() == "yes"
-        mpn = bom_line.get(r["pn"], {}).get("manufacturer_pn", "") or bom_line.get(r["pn"], {}).get("mpn", "")
+        line = bom_line.get(r["pn"], {})
+        mpn = line.get("manufacturer_pn", "") or line.get("mpn", "")
+        alts = line.get("_alternates", "")
         out.append(f"| {r['pn']} | {r['description']} | {r['needed']} | {r['on_hand']} | {r['to_order']} | "
-                   f"{'yes: ' + mpn if exact else 'no: any matching part'} |")
+                   f"{must_match(line, mpn, alts)} |")
     if made:
         out += ["", "## Made in house", "", "| PN | Part | Quantity |", "|---|---|---|"]
         out += [f"| {r['pn']} | {r['description']} | {r['needed']} |" for r in made]
@@ -175,12 +176,24 @@ def write_sheet(path, top, units, build, bom_path, by_supplier, files, plan, bom
         out += ["", "## Warnings", ""] + [f"- {w}" for w in warnings]
     out += ["", "## Check before sending", "",
             "- [ ] Number of units is right.",
-            "- [ ] Stock counted, and stock of an exact part is that exact part.",
+            "- [ ] Stock counted, and stock of an MPN-only part is that MPN or a listed alternate.",
             "- [ ] Each link opens the right part, in stock.",
             "- [ ] Quantities and packs are right; nothing ordered twice.", ""]
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out))
+
+
+def must_match(line, mpn, alts):
+    """What stock must be, from the BOM line's match and match_check (SOP-002 section 4).
+    BOMs made before match existed use exact_part (yes = mpn)."""
+    match = (line.get("match", "") or "").lower()
+    if not match and (line.get("exact_part", "") or "").lower() == "yes":
+        match = "mpn"
+    if match == "mpn":
+        return f"this MPN: {mpn}" + (f" (or {alts})" if alts else "")
+    check = line.get("match_check", "")
+    return "to spec" + (f"; check {check}" if check and check != "-" else "")
 
 
 def main(argv):
@@ -194,7 +207,9 @@ def main(argv):
     bom = defaultdict(list)
     for parent, lines in read_bom(bom_path).items():
         bom[parent].extend(lines)
-    bom_line = {ln["pn"]: ln for lines in bom.values() for ln in lines}  # for exact_part
+    bom_line = {ln["pn"]: ln for lines in bom.values() for ln in lines}  # for match
+    for pn, ln in bom_line.items():
+        ln["_alternates"] = parts.get(pn, {}).get("alternates", "")
 
     need, made = defaultdict(float), defaultdict(float)
     top_part = parts.get(top)

@@ -40,7 +40,8 @@ PN_RE = re.compile(r"^(?P<code>[A-Z]{3})-(?P<asm>A-)?(?P<num>\d{4})$")
 # OTS parts in this library (same columns in every parts/CCC.csv)
 FIELDS = [
     "pn", "description", "class", "manufacturer", "manufacturer_pn", "supplier", "supplier_pn",
-    "link", "unit_price", "pack_qty", "currency", "price_date", "model", "model_source", "notes",
+    "link", "unit_price", "pack_qty", "currency", "price_date", "model", "model_source",
+    "alternates", "notes",
 ]
 # model: the part's 3D model in CAD. Blank = no model yet.
 #   supplier   the supplier's or manufacturer's own model (e.g. a McMaster-Carr STEP)
@@ -48,6 +49,8 @@ FIELDS = [
 #   community  someone else's model (e.g. GrabCAD)
 #   ghost      not modelled on purpose (a cable, an SD card): an empty design, so the CAD BOM is complete
 # model_source: the web page the model or the drawing came from.
+# alternates: approved drop-in MPNs for this PN, "<manufacturer> <MPN>" separated by "; "
+#   (blank = none). Adding one is a design change approved by the approver (SOP-002 section 4).
 MODELS = ("supplier", "drawing", "community", "ghost")
 # Where each model lives in the organization's own CAD is private: models.csv in the private
 # library, one row per PN (the Fusion design's name and its link in the hub).
